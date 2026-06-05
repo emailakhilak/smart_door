@@ -238,8 +238,8 @@ Add screenshots here:
 ### Clone Repository
 
 ```bash
-git clone https://github.com/yourusername/AI-Smart-Door-Accessibility-Assistant.git
-cd AI-Smart-Door-Accessibility-Assistant
+git clone https://github.com/emailakhilak/smart_door.git
+cd smart_door
 ```
 
 ### Install Dependencies
@@ -259,20 +259,30 @@ python main.py
 ## 📂 Project Structure
 
 ```text
-AI-Smart-Door-Accessibility-Assistant/
+smart_door/
 │
-├── known_faces/
+├── main.py                          # Main application (runs the system)
+├── register_visitor.py             # Visitor registration module
+├── requirements.txt                # Project dependencies
+├── .gitignore                      # Files to ignore in GitHub
+│
 ├── database/
-├── models/
-├── screenshots/
-├── main.py
-├── register_visitor.py
-├── face_recognition.py
-├── object_detection.py
-├── action_recognition.py
-├── database.py
-├── requirements.txt
-└── README.md
+│   └── db_manager.py              # SQLite database handling (visitors + history)
+│
+├── utils/
+│   ├── face_recognition.py        # Face detection + recognition logic
+│   ├── object_detection.py        # YOLOv8 object detection
+│   ├── action_recognition.py      # Visitor action detection logic
+│   ├── voice_output.py            # Text-to-speech (pyttsx3)
+│   └── visitor_history.py        # Visit tracking + logs
+│
+├── known_faces/                   # Stored face images / embeddings
+│
+├── models/                        # (Optional) YOLO / ML models
+│
+├── screenshots/                   # Project output images for README
+│
+└── smart_door_env/               # Virtual environment (DO NOT upload to GitHub)
 ```
 
 ---
@@ -292,12 +302,6 @@ AI-Smart-Door-Accessibility-Assistant/
 ## 🎯 Impact
 
 This project demonstrates how Artificial Intelligence can improve accessibility and independence for visually impaired individuals. By converting visual information into meaningful spoken descriptions, the system enables users to safely and confidently interact with visitors without requiring visual assistance.
-
----
-
-## 👨‍💻 Team
-
-Developed as an accessibility-focused AI solution to enhance home safety and independent living for visually impaired users.
 
 ---
 
