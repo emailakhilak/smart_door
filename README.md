@@ -1,268 +1,245 @@
-# AI-Powered Smart Door Accessibility Assistant for Visually Impaired Users
+# 🔊 AI-Powered Smart Door Accessibility Assistant for Visually Impaired Users
 
-## Overview
+## 📌 Overview
 
-The AI-Powered Smart Door Accessibility Assistant is an intelligent door monitoring system designed to help visually impaired individuals identify and understand who is standing outside their door.
+The **AI-Powered Smart Door Accessibility Assistant** is an intelligent assistive system designed to help visually impaired individuals identify visitors at their door without relying on screens or mobile applications.
 
-Traditional smart doorbell systems provide video feeds that require visual interaction. This project enhances accessibility by converting visual information into meaningful voice-based descriptions, enabling visually impaired users to independently understand who is at their door and what is happening outside.
+Using **Face Recognition**, **Object Detection**, **Action Recognition**, and **Text-to-Speech (TTS)** technologies, the system analyzes visitors in real time and converts visual information into spoken audio announcements.
 
-The system uses Computer Vision, Face Recognition, Object Detection, Visitor Tracking, and Text-to-Speech technologies to provide real-time spoken notifications about visitors.
+### Example Voice Output
 
----
+> "Akhila is at the door. They are carrying a bottle. They appear to be knocking on the doorbell."
 
-## Problem Statement
-
-Visually impaired individuals cannot effectively use conventional doorbell cameras because these systems rely primarily on visual interfaces.
-
-This project aims to provide an AI-powered accessibility assistant that:
-
-* Identifies known visitors
-* Detects unknown visitors
-* Tracks visitor history
-* Detects visitor activities
-* Recognizes carried objects
-* Provides real-time voice announcements
-
-This allows users to make informed decisions about whether to open the door without requiring assistance from others.
+The entire interaction is voice-based, enabling greater independence, accessibility, and safety.
 
 ---
 
-## Features
+## 🚨 Problem Statement
 
-### Face Recognition
+Traditional smart doorbells and security cameras require users to visually inspect video feeds through screens or mobile apps. This creates accessibility challenges for visually impaired individuals who cannot independently determine:
 
-The system identifies registered visitors using facial recognition technology.
+* Who is at the door
+* Whether the visitor is familiar or unknown
+* What the visitor is carrying
+* What action the visitor is performing
 
-* Supports multiple images per visitor
-* Uses FaceNet embeddings for accurate recognition
-* Compares incoming faces against stored visitor data
-
-Example:
-
-> "Akhila is at the door."
+This project addresses that gap by providing an AI-powered voice assistant for door monitoring.
 
 ---
 
-### Unknown Visitor Detection
+## 🎯 Objectives
 
-If a visitor cannot be matched with stored records, the system announces:
-
-> "An unknown person is at the door."
-
----
-
-### Visitor History Tracking
-
-The assistant maintains a history of all detected visitors.
-
-Stored information includes:
-
-* First visit date
-* Last visit date
-* Total visit count
-
-Example:
-
-> "This visitor has been seen 12 times. Last seen on June 04, 2026."
+* Recognize known visitors using facial recognition.
+* Detect unknown visitors.
+* Identify objects carried by visitors.
+* Recognize visitor actions.
+* Generate real-time voice announcements.
+* Maintain visitor history records.
+* Operate completely offline without requiring visual interaction.
 
 ---
 
-### Activity Recognition
+## ✨ Features
 
-The system analyzes visitor behavior and generates contextual descriptions.
+### 👤 Face Recognition
 
-Examples:
+* DeepFace + FaceNet based recognition.
+* 128-dimensional facial embeddings.
+* Top-K voting strategy for improved accuracy.
+* Confidence-based visitor classification.
 
-* Standing
-* Waiting
+### 🎒 Object Detection
+
+* YOLOv8 real-time object detection.
+* Detects:
+
+  * Bags
+  * Bottles
+  * Phones
+  * Laptops
+  * Umbrellas
+  * Suitcases
+* Announces only relevant objects.
+
+### 🚶 Action Recognition
+
+Detects visitor activities such as:
+
 * Waving
-* Holding an object
+* Knocking
+* Pressing doorbell
+* Talking on phone
+* Holding objects
+* Walking
+* Walking away
 
-Example:
+### 🔊 Voice Assistance
 
-> "They are waving."
+* Real-time audio announcements.
+* Offline Text-to-Speech using pyttsx3.
+* No internet connection required.
 
----
+### 📊 Visitor History
 
-### Object Detection
+* Tracks visitor frequency.
+* Stores first and last visit timestamps.
+* Announces previous visit information.
 
-YOLOv8 is used to identify objects carried by visitors.
+### 🧠 Smart Announcement Logic
 
-Examples:
-
-* Backpack
-* Package
-* Mobile Phone
-* Laptop
-* Handbag
-
-Example:
-
-> "The visitor appears to be holding a package."
-
----
-
-### Voice-Based Accessibility
-
-All generated descriptions are converted into speech using Text-to-Speech technology.
-
-Example:
-
-> "Akhila is at the door. They are standing and waiting. This visitor has been seen 12 times."
+* Prevents repetitive announcements.
+* Announces only when visitor status changes.
+* Action confirmation mechanism reduces false triggers.
 
 ---
 
-## Technologies Used
-
-### Programming Language
-
-* Python
-
-### Computer Vision
-
-* OpenCV
-
-### Face Recognition
-
-* DeepFace
-* FaceNet
-
-### Object Detection
-
-* YOLOv8
-
-### Database
-
-* SQLite
-
-### Numerical Computing
-
-* NumPy
-
-### Speech Output
-
-* Text-to-Speech (TTS)
-
----
-
-## System Architecture
+## 🏗️ System Architecture
 
 ```text
-Camera Feed
-     │
-     ▼
-Face Detection (OpenCV)
-     │
-     ▼
-Face Embedding Generation (FaceNet)
-     │
-     ▼
-Face Comparison
-     │
-     ├── Known Visitor
-     │         │
-     │         ▼
-     │   Visitor History Lookup
-     │
-     └── Unknown Visitor
-               │
-               ▼
-Object & Activity Detection (YOLOv8)
-               │
-               ▼
-Description Generation
-               │
-               ▼
-Voice Announcement
+Visitor
+   |
+   v
+Webcam Camera
+   |
+   v
+Frame Processing
+   |
+   +------------------+
+   |                  |
+   v                  v
+Face Recognition   Object Detection
+   |                  |
+   +--------+---------+
+            |
+            v
+    Action Recognition
+            |
+            v
+      Decision Engine
+            |
+            v
+      Text Generation
+            |
+            v
+      Text-to-Speech
+            |
+            v
+         Speaker
+            |
+            v
+Visually Impaired User
 ```
 
 ---
 
-## Project Structure
+## ⚙️ Technology Stack
 
-```text
-smart_door/
-│
-├── database/
-│   ├── db_manager.py
-│   └── smart_door.db
-│
-├── utils/
-│   ├── face_recognition.py
-│   ├── object_detection.py
-│   ├── voice_assistant.py
-│   └── description_generator.py
-│
-├── main.py
-├── register_visitor.py
-├── requirements.txt
-├── README.md
-├── yolov8n.pt
-└── res10_300x300_ssd_iter_140000.caffemodel
-```
+| Component            | Technology             |
+| -------------------- | ---------------------- |
+| Programming Language | Python 3.10            |
+| Face Recognition     | DeepFace + FaceNet     |
+| Face Detection       | OpenCV DNN             |
+| Object Detection     | YOLOv8                 |
+| Action Recognition   | OpenCV Motion Analysis |
+| Database             | SQLite                 |
+| Text-to-Speech       | pyttsx3                |
+| Computer Vision      | OpenCV                 |
 
 ---
 
-## Database Design
+## 🔄 Working Process
+
+### Step 1: Face Recognition
+
+* Detect face using OpenCV DNN.
+* Generate FaceNet embeddings.
+* Compare against stored embeddings.
+* Apply Top-K voting strategy.
+* Classify visitor as Known, Possible Match, or Unknown.
+
+### Step 2: Object Detection
+
+* Process frame using YOLOv8.
+* Detect and filter relevant objects.
+
+### Step 3: Action Recognition
+
+* Compare current frame with previous frames.
+* Analyze motion patterns.
+* Identify visitor actions.
+
+### Step 4: Voice Announcement
+
+* Combine identity, objects, and actions.
+* Generate natural language output.
+* Convert text to speech.
+
+---
+
+## 📝 Visitor Registration Workflow
+
+1. Enter visitor name.
+2. Capture face images.
+3. Perform quality validation.
+4. Generate FaceNet embeddings.
+5. Store 30 embeddings per visitor.
+6. Save visitor information to database.
+
+Storing multiple embeddings improves recognition accuracy under different lighting conditions and viewing angles.
+
+---
+
+## 🗄️ Database Structure
 
 ### known_visitors
 
-Stores registered visitors and their face embeddings.
-
-| Field     | Description           |
-| --------- | --------------------- |
-| id        | Visitor ID            |
-| name      | Visitor Name          |
-| embedding | Face Embedding Vector |
-
----
+| Field     | Description       |
+| --------- | ----------------- |
+| id        | Unique Identifier |
+| name      | Visitor Name      |
+| embedding | FaceNet Embedding |
 
 ### visit_history
 
-Stores visitor visit records.
-
-| Field         | Description      |
-| ------------- | ---------------- |
-| id            | Record ID        |
-| visitor_label | Visitor Name     |
-| first_seen    | First Visit Date |
-| last_seen     | Last Visit Date  |
-| visit_count   | Number of Visits |
+| Field         | Description       |
+| ------------- | ----------------- |
+| id            | Unique Identifier |
+| visitor_label | Visitor Name      |
+| first_seen    | First Visit       |
+| last_seen     | Last Visit        |
+| visit_count   | Total Visits      |
 
 ---
 
-## Installation
+## 📸 Project Screenshots
 
-### Clone the Repository
+Add screenshots here:
 
-```bash
-git clone https://github.com/emailakhilak/smart_door.git
-```
+### Visitor Registration
 
-### Navigate to Project Directory
+![Registration Screenshot](images/registration.png)
 
-```bash
-cd smart_door
-```
+### Face Recognition
 
-### Create Virtual Environment
+![Face Recognition Screenshot](images/face_recognition.png)
 
-```bash
-python -m venv smart_door_env
-```
+### Object Detection
 
-### Activate Virtual Environment
+![Object Detection Screenshot](images/object_detection.png)
 
-#### Windows
+### Visitor History
 
-```bash
-smart_door_env\Scripts\activate
-```
+![Visitor History Screenshot](images/history.png)
 
-#### Linux / macOS
+---
+
+## 🚀 Installation
+
+### Clone Repository
 
 ```bash
-source smart_door_env/bin/activate
+git clone https://github.com/yourusername/AI-Smart-Door-Accessibility-Assistant.git
+cd AI-Smart-Door-Accessibility-Assistant
 ```
 
 ### Install Dependencies
@@ -271,128 +248,59 @@ source smart_door_env/bin/activate
 pip install -r requirements.txt
 ```
 
----
-
-## Usage
-
-### Register a Visitor
-
-Run:
-
-```bash
-python register_visitor.py
-```
-
-Provide:
-
-* Visitor Name
-* Multiple facial images
-
-The system extracts facial embeddings and stores them in the database.
-
----
-
-### Start the Smart Door Assistant
-
-Run:
+### Run Application
 
 ```bash
 python main.py
 ```
 
-The webcam starts monitoring visitors in real time.
-
 ---
 
-## Workflow
-
-### Step 1
-
-The webcam captures live video.
-
-### Step 2
-
-OpenCV detects faces in the frame.
-
-### Step 3
-
-DeepFace generates FaceNet embeddings.
-
-### Step 4
-
-Embeddings are compared with registered visitors.
-
-### Step 5
-
-The visitor is identified as:
-
-* Known Visitor
-* Possible Match
-* Unknown Visitor
-
-### Step 6
-
-YOLOv8 detects objects and activities.
-
-### Step 7
-
-A descriptive message is generated.
-
-### Step 8
-
-The message is converted into speech and announced to the user.
-
----
-
-## Example Outputs
-
-### Known Visitor
+## 📂 Project Structure
 
 ```text
-Akhila is at the door.
-They are standing and waiting.
-This visitor has been seen 12 times.
-Last seen on June 04, 2026.
+AI-Smart-Door-Accessibility-Assistant/
+│
+├── known_faces/
+├── database/
+├── models/
+├── screenshots/
+├── main.py
+├── register_visitor.py
+├── face_recognition.py
+├── object_detection.py
+├── action_recognition.py
+├── database.py
+├── requirements.txt
+└── README.md
 ```
 
 ---
 
-### Unknown Visitor
+## 📈 Future Enhancements
 
-```text
-An unknown person is at the door.
-They appear to be holding a package.
-```
-
----
-
-## Future Enhancements
-
-* Mobile application integration
-* Cloud-based visitor database
-* Smart door lock integration
-* Visitor image snapshots
-* Delivery package recognition
-* Emotion recognition
 * Raspberry Pi deployment
-* Real-time mobile notifications
+* Smart doorbell hardware integration
+* Mobile application support
+* Cloud synchronization
+* Voice command interaction
+* Smart home integration
+* Advanced deep-learning action recognition
 
 ---
 
-## Impact
+## 🎯 Impact
 
-This project improves accessibility and independence for visually impaired individuals by transforming traditional visual door monitoring systems into intelligent voice-based assistants.
-
-The solution combines Artificial Intelligence, Computer Vision, Accessibility Technology, and Human-Centered Design to create a safer and more inclusive smart home experience.
+This project demonstrates how Artificial Intelligence can improve accessibility and independence for visually impaired individuals. By converting visual information into meaningful spoken descriptions, the system enables users to safely and confidently interact with visitors without requiring visual assistance.
 
 ---
 
-## Author
+## 👨‍💻 Team
 
-**Akhila K**
+Developed as an accessibility-focused AI solution to enhance home safety and independent living for visually impaired users.
 
-B.Tech – Artificial Intelligence and Machine Learning
+---
 
-AI/ML Enthusiast | Computer Vision | Accessibility Solutions
+## 📜 License
 
-GitHub: https://github.com/emailakhilak/smart_door
+This project is intended for educational, research, and accessibility-focused development purposes.
