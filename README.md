@@ -6,7 +6,7 @@
 A voice assistant that tells a visually impaired person who is at the door, what they
 have with them and what they are doing. It runs on a laptop with a webcam.
 
-> "Asha is at the door. I can see a box with them. They are waving."
+> "Akhila is at the door. I can see a box with them. They are waving."
 
 ## Features
 - **Face recognition:** YuNet detection, aligned SFace embeddings, low-light correction,
