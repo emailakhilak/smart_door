@@ -1,142 +1,126 @@
-import cv2
+"""Rule-based action recognition on body keypoints from YOLO pose."""
+from collections import Counter, deque
+
 import numpy as np
-from collections import deque
 
-frame_history    = deque(maxlen=20)
-position_history = deque(maxlen=30)
-motion_history   = deque(maxlen=10)
+import config
 
-def detect_action(frame):
-    global frame_history, position_history, motion_history
+# COCO keypoint numbers
+L_EAR, R_EAR, L_SHOULDER, R_SHOULDER, L_ELBOW, R_ELBOW, L_WRIST, R_WRIST = 3, 4, 5, 6, 7, 8, 9, 10
+ARMS = ((L_EAR, L_SHOULDER, L_ELBOW, L_WRIST), (R_EAR, R_SHOULDER, R_ELBOW, R_WRIST))
 
-    try:
-        h, w = frame.shape[:2]
+STANDING = "standing"
+WAVING = "waving"
+PHONE = "talking on phone"
+HAND_RAISED = "raising a hand"
+APPROACHING = "approaching"
+LEAVING = "leaving"
+WALKING = "walking past"
 
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        gray = cv2.GaussianBlur(gray, (21, 21), 0)
-        frame_history.append(gray)
 
-        if len(frame_history) < 5:
-            return "standing and waiting"
+def _direction_changes(values, minimum_swing):
+    """Count left-right reversals that are larger than minimum_swing."""
+    changes, direction, extreme = 0, 0, values[0]
+    for value in values[1:]:
+        if direction >= 0 and value < extreme - minimum_swing:
+            changes += direction == 1
+            direction, extreme = -1, value
+        elif direction <= 0 and value > extreme + minimum_swing:
+            changes += direction == -1
+            direction, extreme = 1, value
+        elif (direction == 1 and value > extreme) or (direction == -1 and value < extreme):
+            extreme = value
+    return changes
 
-        # Compare with 5 frames ago for stable motion
-        diff = cv2.absdiff(frame_history[-1], frame_history[-5])
-        _, motion_mask = cv2.threshold(diff, 20, 255, cv2.THRESH_BINARY)
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-        motion_mask = cv2.dilate(motion_mask, kernel, iterations=2)
 
-        contours, _ = cv2.findContours(
-            motion_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-        )
+class ActionRecognizer:
+    """Judges movement over real seconds, so it works at any frame rate."""
 
-        if not contours:
-            motion_history.append(0)
-            position_history.clear()
-            return "standing and waiting"
+    def __init__(self, seconds=2.5, min_point_confidence=0.5):
+        self.seconds, self.min_conf = seconds, min_point_confidence
+        self.history = deque()
+        self.recent = deque()
 
-        total_motion = sum(cv2.contourArea(c) for c in contours)
-        motion_history.append(total_motion)
+    def reset(self):
+        self.history.clear()
+        self.recent.clear()
 
-        # Ignore tiny background noise
-        if total_motion < 800:
-            return "standing and waiting"
+    def update(self, now, keypoints, box, frame_width):
+        """keypoints: (17, 3) x, y, confidence. box: x1, y1, x2, y2."""
+        self.history.append((now, np.asarray(keypoints, dtype=float), box))
+        while now - self.history[0][0] > self.seconds:
+            self.history.popleft()
+        self.recent.append((now, self._classify(frame_width)))
+        while now - self.recent[0][0] > 1.0:
+            self.recent.popleft()
+        return Counter(action for _, action in self.recent).most_common(1)[0][0]
 
-        # ── ZONES recalibrated for face+shoulders+half body ──
-        # Since camera sees half body:
-        # Top 40%    = head and arms when raised (waving/knocking/phone)
-        # 40% - 70%  = torso and arms at rest
-        # 70% - 100% = lower body
-        top_zone    = h * 0.40
-        middle_zone = h * 0.70
+    def _classify(self, frame_width):
+        if len(self.history) < 4 or self.history[-1][0] - self.history[0][0] < 0.8:
+            return STANDING
+        for arm in ARMS:
+            gesture = self._arm_gesture(*arm)
+            if gesture:
+                return gesture
+        return self._body_movement(frame_width)
 
-        top_motion    = 0
-        middle_motion = 0
-        bottom_motion = 0
-        left_motion   = 0
-        right_motion  = 0
-
-        # Track largest contour separately
-        largest_contour = max(contours, key=cv2.contourArea)
-        lx, ly, lw, lh  = cv2.boundingRect(largest_contour)
-        largest_area     = cv2.contourArea(largest_contour)
-        largest_center_y = ly + lh // 2
-        largest_center_x = lx + lw // 2
-
-        for c in contours:
-            area = cv2.contourArea(c)
-            if area < 150:
+    def _arm_gesture(self, ear, shoulder, elbow, wrist):
+        samples, at_ear, raised, above, xs = 0, 0, 0, 0, []
+        for _, points, _ in self.history:
+            visible = points[:, 2] >= self.min_conf
+            if not (visible[L_SHOULDER] and visible[R_SHOULDER]):
                 continue
-            x, y, cw, ch = cv2.boundingRect(c)
-            cy = y + ch // 2
-            cx = x + cw // 2
+            samples += 1
+            if not visible[wrist]:
+                continue
+            width = max(np.linalg.norm(points[L_SHOULDER, :2] - points[R_SHOULDER, :2]), 1.0)
+            hand = points[wrist, :2]
+            if hand[1] < points[shoulder, 1]:
+                above += 1
+                xs.append((hand[0] - points[shoulder, 0]) / width)
+            if visible[ear] and np.linalg.norm(hand - points[ear, :2]) < 0.55 * width:
+                at_ear += 1
+                continue
+            forearm_up = visible[elbow] and hand[1] < points[elbow, 1]
+            if forearm_up and hand[1] < points[shoulder, 1] + 0.6 * width:
+                raised += 1
+        if samples < 4:
+            return None
+        if len(xs) >= 4 and above / samples > 0.5 and _direction_changes(xs, 0.2) >= 2:
+            return WAVING
+        if at_ear / samples > 0.6:
+            return PHONE
+        if raised / samples > 0.6:
+            return HAND_RAISED
+        return None
 
-            if cy < top_zone:
-                top_motion += area
-                if cx < w * 0.5:
-                    left_motion += area
-                else:
-                    right_motion += area
-            elif cy < middle_zone:
-                middle_motion += area
-            else:
-                bottom_motion += area
+    def _body_movement(self, frame_width):
+        third = max(len(self.history) // 3, 1)
+        boxes = np.array([h[2] for h in self.history], dtype=float)
+        start, end = np.median(boxes[:third], axis=0), np.median(boxes[-third:], axis=0)
+        growth = (end[2] - end[0]) / max(start[2] - start[0], 1.0)
+        if abs((end[0] + end[2]) - (start[0] + start[2])) / 2 > 0.25 * frame_width:
+            return WALKING
+        if growth > 1.2:
+            return APPROACHING
+        if growth < 0.8:
+            return LEAVING
+        return STANDING
 
-            position_history.append(cx)
 
-        # ── WALKING ──
-        # Person's body moves horizontally across frame
-        # Need sustained horizontal movement over many frames
-        if len(position_history) >= 20:
-            recent = list(position_history)[-20:]
-            spread = max(recent) - min(recent)
-            avg_motion = np.mean(list(motion_history)) if motion_history else 0
-            if spread > w * 0.35 and avg_motion > 2000:
-                position_history.clear()
-                return "walking"
+class PoseDetector:
+    """Returns the closest (largest) person's box and keypoints."""
 
-        # ── WAVING ──
-        # Large motion in TOP zone (arms raised above shoulders)
-        # Waving: broad arm movement, high in frame
-        if top_motion > 4000:
-            return "waving"
+    def __init__(self):
+        from ultralytics import YOLO
+        if not config.POSE_MODEL.exists():
+            raise FileNotFoundError(f"{config.POSE_MODEL.name} is missing. Run: python download_models.py")
+        self.model = YOLO(str(config.POSE_MODEL))
 
-        # ── KNOCKING ──
-        # Medium motion in TOP zone (arm raised but not as high as waving)
-        # More concentrated, rhythmic
-        if 1500 < top_motion <= 4000:
-            # Check rhythmic pattern
-            if len(motion_history) >= 5:
-                recent_motion = list(motion_history)[-5:]
-                motion_std = np.std(recent_motion)
-                if motion_std > 500:  # rhythmic = varied motion levels
-                    return "knocking or pressing doorbell"
-            return "knocking or pressing doorbell"
-
-        # ── TALKING ON PHONE ──
-        # Small motion on ONE side near top zone
-        # Hand held steady at ear level
-        if 500 < top_motion <= 1500:
-            one_side = (
-                left_motion  > right_motion * 3 or
-                right_motion > left_motion  * 3
-            )
-            if one_side:
-                return "talking on phone"
-
-        # ── HOLDING SOMETHING ──
-        # Motion concentrated in middle zone
-        # Arms extended holding an object at waist/chest level
-        if middle_motion > 3000 and top_motion < 800:
-            return "holding something"
-
-        # ── WALKING AWAY ──
-        # Large motion in bottom zone
-        if bottom_motion > 3000 and total_motion > 4000:
-            return "walking away"
-
-        # ── DEFAULT ──
-        return "standing and waiting"
-
-    except Exception as e:
-        print(f"Action detection error: {e}")
-        return "standing and waiting"
+    def detect(self, frame):
+        result = self.model(frame, conf=0.5, verbose=False)[0]
+        if result.keypoints is None or len(result.boxes) == 0:
+            return None
+        boxes = result.boxes.xyxy.cpu().numpy()
+        largest = int(np.argmax((boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])))
+        return boxes[largest].tolist(), result.keypoints.data[largest].cpu().numpy()

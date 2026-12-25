@@ -1,179 +1,119 @@
+"""Smart Door Assistant. Press Q in the video window to quit."""
+import argparse
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 import cv2
-from database.db_manager import init_db
-from utils.face_recognition import identify_face
-from utils.object_detection import detect_objects
-from utils.action_recognition import detect_action
-from utils.voice_output import speak
+
+from database.db_manager import init_db, load_gallery
+import config
+from utils.action_recognition import STANDING, ActionRecognizer, PoseDetector
+from utils.announcer import Announcer
+from utils.face_recognition import CONFIRMED, POSSIBLE, FaceEngine, FaceTracker, match
+from utils.object_detection import ObjectDetector, near
 from utils.visitor_history import record_and_describe_visit
+from utils.voice_output import Speaker
 
-# Run detection every 15 frames
-DETECTION_EVERY_N_FRAMES = 15
+COLOURS = {CONFIRMED: (0, 255, 0), POSSIBLE: (0, 165, 255)}
 
-# Action must appear 5 times in a row to confirm
-ACTION_CONFIRM_COUNT = 5
 
-session_recorded = {}
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", default="0", help="camera number or video file")
+    parser.add_argument("--no-voice", action="store_true")
+    parser.add_argument("--no-window", action="store_true")
+    return parser.parse_args()
 
-def clean_name(name):
-    """Remove 'Possible match: ' prefix from name."""
-    return name.replace("Possible match: ", "").strip()
-
-def build_announcement(name, confidence, objects, action, history_msg):
-    """Build a clean natural voice announcement."""
-    person = clean_name(name)
-
-    # Who is at the door
-    if confidence >= 88:
-        who = f"{person} is at the door."
-    elif confidence >= 72:
-        who = f"Possible match, {person}, is at the door."
-    else:
-        who = "An unknown visitor is at the door."
-
-    # What they are carrying
-    carrying = ""
-    if objects:
-        if len(objects) == 1:
-            carrying = f"They are carrying a {objects[0]}."
-        else:
-            items = ", a ".join(objects[:-1]) + f" and a {objects[-1]}"
-            carrying = f"They are carrying a {items}."
-
-    # What they are doing
-    if action == "walking away":
-        doing = "The visitor appears to be leaving."
-    elif action == "waving":
-        doing = "They are waving."
-    elif action == "knocking or pressing doorbell":
-        doing = "They appear to be knocking or pressing the doorbell."
-    elif action == "talking on phone":
-        doing = "They appear to be talking on the phone."
-    elif action == "holding something":
-        doing = "They appear to be holding something."
-    elif action == "walking":
-        doing = "They appear to be walking."
-    elif action == "moving":
-        doing = "They are moving."
-    else:
-        doing = "They are standing and waiting."
-
-    full = f"{who} {carrying} {doing} {history_msg}".strip()
-    return " ".join(full.split())
 
 def run():
-    global session_recorded
+    args = parse_args()
     init_db()
+    gallery = load_gallery()
+    if not gallery:
+        print("No one is registered yet. Everyone will be 'unknown'.")
+        print("Register people with: python register_visitor.py")
 
-    cap = cv2.VideoCapture(0)
+    print("Loading models...")
+    faces, tracker = FaceEngine(), FaceTracker()
+    poses, actions = PoseDetector(), ActionRecognizer()
+    objects = ObjectDetector()
+    announcer = Announcer(history=record_and_describe_visit)
+
+    is_camera = args.source.isdigit()
+    cap = cv2.VideoCapture(int(args.source) if is_camera else args.source)
     if not cap.isOpened():
-        print("ERROR: Cannot open webcam!")
+        print("ERROR: cannot open the camera or video.")
         return
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
 
-    print("Smart Door Assistant is running. Press Q to quit.")
-    speak("Smart door assistant is now active.")
+    speaker = Speaker(enabled=not args.no_voice)
+    speaker.say("Smart door assistant is now active.")
+    worker = ThreadPoolExecutor(max_workers=1)  # object detection is the slow part
+    job, job_box, last_scan, last_seen, frame_number = None, None, -1e9, -1e9, 0
 
-    last_label   = None
-    last_objects = []
-    last_action  = None
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            frame_number += 1
+            now = time.monotonic() if is_camera else frame_number / fps
 
-    action_buffer = []
-    frame_count   = 0
+            found = faces.detect(frame)
+            observations = [(f[:4].tolist(), match(faces.embed(frame, f), gallery)) for f in found]
+            identities = tracker.update(now, observations)
 
-    name       = "Unknown"
-    confidence = 0
-    objects    = []
-    action     = "standing and waiting"
+            person = poses.detect(frame)
+            action = STANDING
+            if person:
+                action = actions.update(now, person[1], person[0], frame.shape[1])
+            elif now - last_seen > 1.0:
+                actions.reset()
+            present = bool(person or found)
+            if present:
+                last_seen = now
 
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
+            if job and job.done():
+                nearby = [n for n, box in job.result() if job_box and near(box, job_box)]
+                announcer.add_object_scan(nearby)
+                job = None
+            if person and job is None and now - last_scan >= config.OBJECT_INTERVAL:
+                job_box, last_scan = person[0], now
+                job = worker.submit(objects.detect, frame.copy())
+                if not is_camera:
+                    job.result()  # video files run faster or slower than real time
 
-        frame_count += 1
+            message = announcer.update(now, present, identities, action)
+            if message:
+                speaker.say(message)
 
-        if frame_count % DETECTION_EVERY_N_FRAMES == 0:
+            if not args.no_window:
+                draw(frame, found, observations, action if person else "")
+                cv2.imshow("Smart Door Assistant", frame)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        speaker.say("Smart door assistant shutting down.")
+        speaker.close()
+        worker.shutdown()
+        cap.release()
+        if not args.no_window:
+            cv2.destroyAllWindows()
 
-            # Run all detections
-            name, confidence = identify_face(frame)
-            objects          = detect_objects(frame)
-            action           = detect_action(frame)
 
-            # Clean label
-            if confidence >= 72:
-                label = clean_name(name)
-            else:
-                label = "Unknown_Visitor"
+def draw(frame, found, observations, action):
+    for face, (_, identity) in zip(found, observations):
+        x, y, w, h = (int(v) for v in face[:4])
+        colour = COLOURS.get(identity.status, (0, 0, 255))
+        cv2.rectangle(frame, (x, y), (x + w, y + h), colour, 2)
+        cv2.putText(frame, f"{identity.name or 'unknown'} {identity.score:.2f}",
+                    (x, max(y - 8, 15)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, colour, 2)
+    if action:
+        cv2.putText(frame, f"Action: {action}", (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 100, 255), 2)
 
-            # Action confirmation buffer
-            action_buffer.append(action)
-            if len(action_buffer) > ACTION_CONFIRM_COUNT:
-                action_buffer.pop(0)
-
-            confirmed_action = max(
-                set(action_buffer), key=action_buffer.count
-            ) if action_buffer else "standing and waiting"
-
-            # What changed
-            visitor_changed = label != last_label
-
-            action_changed = (
-                confirmed_action != last_action and
-                action_buffer.count(confirmed_action) >= ACTION_CONFIRM_COUNT
-            )
-
-            objects_changed = set(objects) != set(last_objects)
-
-            should_announce = visitor_changed or action_changed or objects_changed
-
-            if should_announce and confidence > 30:
-                history_msg = ""
-                if label != "Unknown_Visitor" and label not in session_recorded:
-                    history_msg = record_and_describe_visit(label)
-                    session_recorded[label] = True
-
-                # Always speak whether known or unknown visitor
-                announcement = build_announcement(
-                    name, confidence,
-                    objects,
-                    confirmed_action,
-                    history_msg
-                )
-                speak(announcement)
-                print(f"[ANNOUNCING] {announcement}")
-
-                last_label   = label
-                last_action  = confirmed_action
-                last_objects = objects.copy()
-
-        # Display on screen
-        color = (0, 255, 0)   if confidence >= 88 else \
-                (0, 165, 255) if confidence >= 72 else \
-                (0, 0, 255)
-
-        cv2.putText(frame,
-                    f"Visitor: {clean_name(name)} ({confidence}%)",
-                    (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.7, color, 2)
-
-        if objects:
-            cv2.putText(frame,
-                        f"Objects: {', '.join(objects)}",
-                        (10, 60), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.6, (255, 255, 0), 2)
-
-        cv2.putText(frame,
-                    f"Action: {action}",
-                    (10, 90), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.6, (255, 100, 255), 2)
-
-        cv2.imshow("Smart Door Assistant", frame)
-
-        if cv2.waitKey(1) == ord('q'):
-            speak("Smart door assistant shutting down.")
-            break
-
-    cap.release()
-    cv2.destroyAllWindows()
 
 if __name__ == "__main__":
     run()

@@ -1,14 +1,21 @@
-from database.db_manager import update_visit_history, get_visit_history
+from datetime import datetime
 
-def record_and_describe_visit(label):
-    """
-    Records the visit and returns a description string.
-    Example: "This visitor has been seen 3 times. Last seen on May 28, 2025."
-    """
-    update_visit_history(label)
-    history = get_visit_history(label)
-    if history:
-        count, last_seen = history
-        if count > 1:
-            return f"This visitor has been seen {count} times. Last seen on {last_seen}."
-    return ""
+from database.db_manager import record_visit
+
+
+def describe_time(then, now):
+    clock = then.strftime("%I:%M %p").lstrip("0")
+    days = (now.date() - then.date()).days
+    if days == 0:
+        return f"today at {clock}"
+    if days == 1:
+        return f"yesterday at {clock}"
+    return f"on {then.strftime('%B')} {then.day}, {then.year}"
+
+
+def record_and_describe_visit(name, now=None):
+    now = now or datetime.now()
+    count, previous = record_visit(name, now)
+    if previous is None:
+        return ""
+    return f"{name} has visited {count} times. The last visit was {describe_time(previous, now)}."

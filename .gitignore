@@ -1,13 +1,16 @@
 smart_door_env/
 __pycache__/
 *.pyc
+.pytest_cache/
+.vscode/
 
+# Downloaded models
+models/
+
+# Private data: never upload these
 database/smart_door.db
-
 known_faces/
-
+test_data/
 *.jpg
 *.jpeg
 *.png
-
-.vscode/
