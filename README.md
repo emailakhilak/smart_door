@@ -1,5 +1,8 @@
 # Smart Door Accessibility Assistant
 
+[![tests](https://github.com/emailakhilak/smart_door/actions/workflows/tests.yml/badge.svg)](https://github.com/emailakhilak/smart_door/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.10%20--%203.12-blue)
+
 A voice assistant that tells a visually impaired person who is at the door, what they
 have with them and what they are doing. It runs on a laptop with a webcam.
 
@@ -16,14 +19,45 @@ have with them and what they are doing. It runs on a laptop with a webcam.
 - **History:** visit count and last visit, stored in SQLite.
 
 ## How it works
+```mermaid
+flowchart LR
+    W[Webcam] --> F[Face detection<br>YuNet]
+    W --> P[Pose<br>YOLO11]
+    W --> O[Objects<br>YOLO11 + Open Images]
+    F --> R[Recognition<br>SFace + voting]
+    P --> A[Action rules]
+    R --> N[Announcer]
+    A --> N
+    O --> N
+    N --> S[Speech]
+    N <--> D[(Visit history<br>SQLite)]
+```
+
+## Design decisions
+| Decision | Reason |
+|---|---|
+| Vote across several frames | One blurred or turned frame should not change the name |
+| Three results: confirmed, possibly, unknown | A blind user should know when the system is unsure |
+| Object detection on a background thread | It is the slowest model, so the video does not wait for it |
+| Speech on its own thread | Talking does not freeze the camera |
+| Announcement logic separate from the camera | It can be tested without a webcam or models |
+
+## Project structure
 ```text
-Webcam -> face detection + recognition ---+
-       -> pose -> action rules -----------+-> announcer -> speech
-       -> object detection (background) --+
+main.py               live assistant
+register_visitor.py   add, list or delete visitors
+evaluate.py           measure recognition accuracy
+download_models.py    fetch model files
+config.py             paths and thresholds
+utils/                faces, objects, actions, announcements, speech
+database/             SQLite storage
+tests/                automated tests
 ```
 
 ## Setup (Python 3.10 or newer)
 ```bash
+git clone https://github.com/emailakhilak/smart_door.git
+cd smart_door
 python -m venv smart_door_env
 smart_door_env\Scripts\activate        # Linux/macOS: source smart_door_env/bin/activate
 pip install -r requirements.txt
@@ -49,8 +83,6 @@ python -m pytest
 ## Accuracy
 Put photos that were not used for registration in `test_data/<name>/`, and strangers in
 `test_data/unknown/`, then run `python evaluate.py`. Tune the thresholds in `config.py`.
-
-*Results: not yet measured.*
 
 ## Limitations
 - Poor light, masks, strong side angles and distance still reduce accuracy.
